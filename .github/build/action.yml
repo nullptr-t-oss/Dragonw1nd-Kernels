@@ -690,6 +690,7 @@ runs:
           # dtbs are installed in : ${OUT}/${PROJECT_REL}
           # which is nothing but the ROOT_DIR
           (
+            mkdir -p "${INSTALL_DTBS_PATH}"
             cd "${ROOT_DIR}" && \
             find vendor/ -type f \( -name "*.dtb" -o -name "*.dtbo" \) -exec cp --parents -fv {} "${INSTALL_DTBS_PATH}/" \;
           )
