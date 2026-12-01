@@ -557,12 +557,6 @@ runs:
         # Rename file name since modules to be archived from now on are either full set of modules (monolithic tress) or devive-kernel modules
         MODULES_ARCHIVE=modules.tar.gz
 
-        set -x
-        echo " Copying dtbs and dtbos to DIST_DIR"
-        cp $(find ${INSTALL_DTBS_PATH} -type f \( -name "*.dtb" -o -name "*.dtbo" \)) ${DIST_DIR} || true
-        set +x
-        _line
-
 
         # Exports for external kernel modules
         export BOARD_PLATFORM="${SOC}"
@@ -674,17 +668,41 @@ runs:
         if [[ "${SOC_VENDOR:-qcom}" == "qcom" ]]; then
           echo "Compiling vendor devicetree overlays"
 
-          for PROJECT in $(cd "${ANDROID_BUILD_TOP}" && find -L vendor/ -maxdepth 4 -type d -name "*-devicetree"); do
-            if [[ ! -e "../${PROJECT}/Makefile" ]]; then
+          for PROJECT in $(cd "${ROOT_DIR}" && find -L ../vendor/ -maxdepth 4 -type d -name "*-devicetree"); do
+            if [[ ! -e "${PROJECT}/Makefile" ]]; then
               echo "${PROJECT} does not have expected build configuration files, skipping..."
               continue
             fi
             set -x
-            make -C "../${PROJECT}" M="../../${PROJECT}" "${MAKE_FLAGS[@]}" O=${OUT}
+
+            #  The path that we pass in via the variable M needs to be a relative path relative to the kernel source directory
+            PROJECT_REL=$(realpath -s --relative-to="${KERNEL_DIR}" "${ROOT_DIR}/${PROJECT}")
+            mkdir -p "${OUT}/${PROJECT_REL}"
+
+            make -C "${PROJECT}" M="${PROJECT_REL}" "${MAKE_FLAGS[@]}" O=${OUT}
             set +x
           done
           _line
+
+          echo " Copying dtbs and dtbos to INSTALL_DTBS_PATH"
+          set -x
+          # Copy .dtb and .dtbo files into INSTALL_DTBS_PATH
+          # dtbs are installed in : ${OUT}/${PROJECT_REL}
+          # which is nothing but the ROOT_DIR
+          (
+            mkdir -p "${INSTALL_DTBS_PATH}"
+            cd "${ROOT_DIR}" && \
+            find vendor/ -type f \( -name "*.dtb" -o -name "*.dtbo" \) -exec cp --parents -fv {} "${INSTALL_DTBS_PATH}/" \;
+          )
+          set +x
+          _line
         fi
+
+        set -x
+        echo " Copying dtbs and dtbos to DIST_DIR"
+        cp $(find ${INSTALL_DTBS_PATH} -type f \( -name "*.dtb" -o -name "*.dtbo" \)) ${DIST_DIR} || true
+        set +x
+        _line
 
         echo "duration=${SECONDS}" >> "${GITHUB_OUTPUT}"
 
@@ -749,6 +767,7 @@ runs:
       if: ${{ inputs.compile_dlkm == 'true' }}
       shell: bash
       run: |
+        cd "${ROOT_DIR}"
         if [[ -f "${BUILD_CONFIG}" ]]; then
           echo "::debug:: Inheriting build config: ${BUILD_CONFIG}"
           set -a
@@ -763,20 +782,29 @@ runs:
         fi
 
         PREBUILTS="${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/vendor_boot"
-        if [[ -f "${PREBUILTS}/dtb" ]]; then
+        DTB_STAGING="${OUT}/dtb_staging"
+        if [[ -v DTB_MERGE_CMDS ]]; then
+          echo -e "::debug:: Evaluating DTB_MERGE_CMDS inside $(pwd)"
+          set -x
+          eval "${DTB_MERGE_CMDS}"
+          set +x
+
+          # if the dtb merge order is not sorted use DTB_MERGE_CMDS instead
+          if [[ "${DTB_MERGE_SORTED:-0}" == "1" ]]; then
+            # find "${DTB_STAGING}" -name "*.dtb" | sort | xargs mkdtimg create "${DIST_DIR}/dtb.img" --page_size=${DTB_PAGE_SIZE:-4096}
+            find "${DTB_STAGING}" -name "*.dtb" | sort | xargs cat > "${DIST_DIR}/dtb.img"
+          fi
+        elif [[ -f "${PREBUILTS}/dtb" ]]; then
           echo "Using dtb from prebuilts."
           cp "${PREBUILTS}/dtb" "${DIST_DIR}/dtb.img"
         else
           echo "WARNING: dtb not found from prebuilts" >&2
-          if [[ -d "${OUT}/dtb_staging" ]]; then
-            find "${OUT}/dtb_staging" -name "*.dtb" | sort | xargs mkdtimg create "${DIST_DIR}/dtb.img" --page_size=${DTB_PAGE_SIZE:-4096}
-          else
-            echo "WARNING: dtb_staging dir not found" >&2
-          fi
+          echo "WARNING: dtb merge cmds is not defined in build config" >&2
+          echo "WARNING: vendor_boot might be unbootable!!!" >&2
         fi
 
-        if [[ -d "${OUT}/dtb_staging" ]]; then
-          tar -czf "${DIST_DIR}/dtb_staging_archive.tar.gz" -C "${OUT}/dtb_staging" .
+        if [[ -d "${DTB_STAGING}" ]]; then
+          tar -czf "${DIST_DIR}/dtb_staging_archive.tar.gz" -C "${DTB_STAGING}" .
         fi
 
     - name: Create boot image
@@ -1253,17 +1281,13 @@ runs:
         # Add additional files that will go into ramdisk
         if [[ -d "${PREBUILTS}/first_stage_ramdisk" ]]; then
           mkdir -p "${RAMDISK_STAGING_DIR}/first_stage_ramdisk"
-          shopt -s nullglob
-          cp -r "${PREBUILTS}/first_stage_ramdisk"/* "${RAMDISK_STAGING_DIR}/first_stage_ramdisk"
-          shopt -u nullglob
+          cp -a "${PREBUILTS}/first_stage_ramdisk"/. "${RAMDISK_STAGING_DIR}/first_stage_ramdisk"
         else
           echo "WARNING: first_stage_ramdisk folder is missing for vendor boot partition in PREBUILTS dir" >&2
         fi
 
         if [[ -d "${PREBUILTS}/ramdisk" ]]; then
-          shopt -s nullglob
-          cp -r --parents "${PREBUILTS}/ramdisk"/* "${RAMDISK_STAGING_DIR}/"
-          shopt -u nullglob
+          cp -a "${PREBUILTS}/ramdisk"/. "${RAMDISK_STAGING_DIR}/"
         fi
 
         cd "${VENDOR_BOOT_STAGING_DIR}"
