@@ -406,7 +406,13 @@ runs:
         # Force /__symbols__ generation for all DTB[O]s
         export DTC_FLAGS="-@ -q"
         export MSM_ARCH="${SOC}"
-        export DTB_TYPES="${MSM_ARCH}-overlays-"
+
+        dtb_types="${MSM_ARCH}-"
+        if [[ "${DT_OVERLAY_SUPPORT:-1}" == "1" ]]; then
+          dtb_types="${dtb_types}overlays-"
+        fi
+        export DTB_TYPES="${dtb_types}"
+
         OUT="${OUT_DIR}/gki-kernel"
         MODULES_ARCHIVE=gki-modules.tar.gz
 
