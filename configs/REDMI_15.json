@@ -1,7 +1,7 @@
 {
   "model": "REDMI_15",
   "product": "Xiaomeme Redmi 15 5G",
-  "soc": "strait",
+  "soc": "blair",
   "codename": "spring",
   "branch": "dummy",
   "boot_partition_size": "100663296",
