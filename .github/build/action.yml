@@ -1173,7 +1173,7 @@ runs:
         echo -e "::debug:: system_dlkm fc:"
         sudo mkdir -p /mnt/system_dlkm
         sudo mount -o loop,ro "${DIST_DIR}/system_dlkm.img" /mnt/system_dlkm
-        sudo ls -RZ "/mnt/system_dlkm" | tee "${ARTIFACTS_DIR_DEBUG}/system_dlkm.fc" || true
+        sudo ls -RZ "/mnt/system_dlkm" | tee "${DIST_DIR}/system_dlkm.fc" || true
 
         cp "${system_dlkm_modules_load}" "${DIST_DIR}/system_dlkm.modules.load"
         tar -czf "${DIST_DIR}/system_dlkm_archive.tar.gz" -C "${SYSTEM_DLKM_STAGING_DIR}" .
