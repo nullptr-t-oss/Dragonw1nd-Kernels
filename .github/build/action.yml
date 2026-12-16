@@ -474,7 +474,7 @@ runs:
           modules.builtin.modinfo
         )
 
-        echo "Copying kernel artifacts to ${DIST_DIR}"
+        echo " Copying kernel artifacts to ${DIST_DIR}"
         for FILE in "${FILES[@]}"; do
           set -x
           if [[ -f "${OUT}/${FILE}" ]]; then
@@ -486,6 +486,43 @@ runs:
         done
 
         _line
+
+        # debug kit common defs start
+        FILES_DEBUG_KIT=(
+          .config
+          System.map
+          Module.symvers
+          modules.order
+          vmlinux.symvers
+          modules.builtin
+          modules.builtin.modinfo
+          arch/arm64/kernel/vmlinux.lds
+          .vmlinux.o.cmd
+        )
+        # debug kit common defs end
+
+        # debug kit start
+
+        DEBUG_KIT="${DIST_DIR}/debug/gki-kernel"
+        if [[ "${TREE}" == "mixed" ]]; then
+          mkdir -p "${DEBUG_KIT}"
+          echo " Copying debug kit artifacts to ${DEBUG_KIT}"
+          for FILE in "${FILES_DEBUG_KIT[@]}"; do
+            set -x
+            if [[ -f "${OUT}/${FILE}" ]]; then
+              cp -p "${OUT}/${FILE}" "${DEBUG_KIT}"
+            else
+              echo "WARNING: ${FILE} not found in ${OUT}" >&2
+            fi
+            set +x
+          done
+
+          python3 "${ROOT_DIR}/${KERNEL_DIR}/scripts/clang-tools/gen_compile_commands.py" \
+          -d "${OUT}" -o "${DEBUG_KIT}/compile_commands.json" || true
+
+          _line
+        fi
+        # debug kit end
 
         if [[ "${TREE}" == "monolithic" ]]; then
           INSTALL_DTBS_PATH="${OUT_DIR}/gki-kernel/dtb_staging"
@@ -509,6 +546,7 @@ runs:
           OUT="${OUT_DIR}/msm-kernel"
           MAKE_GOALS="modules dtbs"
           MAKE_FLAGS+=( KBUILD_MIXED_TREE="${DIST_DIR}" )
+          DEBUG_KIT="${DIST_DIR}/debug/msm-kernel"
 
           if [[ -n "${PRE_DEFCONFIG_CMDS:-}" ]]; then
             echo -e "::debug:: Evaluating PRE_DEFCONFIG_CMDS inside $(pwd)"
@@ -709,6 +747,29 @@ runs:
         cp $(find ${INSTALL_DTBS_PATH} -type f \( -name "*.dtb" -o -name "*.dtbo" \)) ${DIST_DIR} || true
         set +x
         _line
+
+        # debug kit start
+        mkdir -p "${DEBUG_KIT}"
+        echo " Copying debug kit artifacts to ${DEBUG_KIT}"
+        for FILE in "${FILES_DEBUG_KIT[@]}"; do
+          set -x
+          if [[ -f "${OUT}/${FILE}" ]]; then
+            cp -p "${OUT}/${FILE}" "${DEBUG_KIT}"
+          else
+            echo "WARNING: ${FILE} not found in ${OUT}" >&2
+          fi
+          set +x
+        done
+
+        EXT_MOD_DIRS=("${OUT}")
+          [[ -d "${OUT_DIR}/vendor" ]] && EXT_MOD_DIRS+=("${OUT_DIR}/vendor")
+          [[ -d "${OUT_DIR}/oplus" ]] && EXT_MOD_DIRS+=("${OUT_DIR}/oplus")
+
+        python3 "${ROOT_DIR}/${KERNEL_DIR}/scripts/clang-tools/gen_compile_commands.py" \
+            -d "${OUT}" -o "${DEBUG_KIT}/compile_commands.json" "${EXT_MOD_DIRS[@]}" || true
+
+        _line
+        # debug kit end
 
         echo "duration=${SECONDS}" >> "${GITHUB_OUTPUT}"
 
