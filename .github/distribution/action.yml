@@ -101,6 +101,14 @@ runs:
         name: ${{ env.CODENAME }}-${{ env.OS_SHORT }}-partitions
         path:  ${{ env.DIST_DIR }}/*.img
 
+    - name: Upload debug kit
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ env.CODENAME }}-${{ env.OS_SHORT }}-debug_kit
+        path: ${{ env.DIST_DIR }}/debug
+        include-hidden-files: true
+        if-no-files-found: warn
+
     - name: Resolve kernel uname from Image
       id: kernel_uname
       shell: bash
