@@ -116,6 +116,11 @@ on:
         required: true
         type: boolean
         default: false
+      afdo:
+        description: 'use AutoFDO profile from the supplied path'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   set-model:
@@ -325,6 +330,7 @@ jobs:
           kernel_uname: ${{ inputs.kernel_uname }}
           compile_dlkm: ${{ inputs.compile_dlkm }}
           mlgo: ${{ inputs.mlgo }}
+          afdo: ${{ inputs.afdo }}
 
       - name: Distribution
         id: distribution

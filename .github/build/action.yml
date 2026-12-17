@@ -29,6 +29,11 @@ inputs:
     required: false
     type: string
     default: false
+  afdo:
+    description: 'use AutoFDO profile from the supplied path'
+    required: false
+    type: string
+    default: ''
 
 outputs:
   kernel_sha256:
@@ -363,6 +368,21 @@ runs:
           ( cd ${OUT} && make "${MAKE_FLAGS[@]}" O="${OUT}" olddefconfig ) 
         }
 
+        function use_afdo_profile() {
+          local afdo_path
+          afdo_path="$(realpath -m "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/${{ inputs.afdo }}")"
+          echo "Using AutoFDO profile from ${afdo_path}"
+
+          if [[ -f "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/${{ inputs.afdo }}" ]]; then
+            ${KERNEL_DIR}/scripts/config --file "${OUT}/.config" --enable CONFIG_AUTOFDO_CLANG
+            ( cd "${OUT}" && make "${MAKE_FLAGS[@]}" O="${OUT}" olddefconfig )
+            MAKE_FLAGS+=( "CLANG_AUTOFDO_PROFILE=${afdo_path}" )
+          else
+            echo "WARNING: AutoFDO profile not found in the supplied path!" >&2
+            exit 1
+          fi
+        }
+
         # mlgo support ; note: dont set mlgo if KCFLAGS is already set to honor
         #                      build config flags since a lot of customization
         #                      can be done here depending on the toolchain used
@@ -406,7 +426,13 @@ runs:
         # Force /__symbols__ generation for all DTB[O]s
         export DTC_FLAGS="-@ -q"
         export MSM_ARCH="${SOC}"
-        export DTB_TYPES="${MSM_ARCH}-overlays-"
+
+        dtb_types="${MSM_ARCH}-"
+        if [[ "${DT_OVERLAY_SUPPORT:-1}" == "1" ]]; then
+          dtb_types="${dtb_types}overlays-"
+        fi
+        export DTB_TYPES="${dtb_types}"
+
         OUT="${OUT_DIR}/gki-kernel"
         MODULES_ARCHIVE=gki-modules.tar.gz
 
@@ -434,6 +460,11 @@ runs:
         set_lto
         set +x
         _line
+
+        if [[ -n "${{ inputs.afdo }}" ]]; then
+          use_afdo_profile
+          _line
+        fi
 
         if [[ -n "${POST_DEFCONFIG_CMDS:-}" ]]; then
             echo -e "::debug:: Evaluating POST_DEFCONFIG_CMDS inside $(pwd)"
@@ -468,7 +499,7 @@ runs:
           modules.builtin.modinfo
         )
 
-        echo "Copying kernel artifacts to ${DIST_DIR}"
+        echo " Copying kernel artifacts to ${DIST_DIR}"
         for FILE in "${FILES[@]}"; do
           set -x
           if [[ -f "${OUT}/${FILE}" ]]; then
@@ -480,6 +511,44 @@ runs:
         done
 
         _line
+
+        # debug kit common defs start
+        FILES_DEBUG_KIT=(
+          .config
+          System.map
+          Module.symvers
+          modules.order
+          vmlinux.symvers
+          modules.builtin
+          modules.builtin.modinfo
+          arch/arm64/kernel/vmlinux.lds
+          .vmlinux.cmd
+          .vmlinux.o.cmd
+        )
+        # debug kit common defs end
+
+        # debug kit start
+
+        DEBUG_KIT="${DIST_DIR}/debug/gki-kernel"
+        if [[ "${TREE}" == "mixed" ]]; then
+          mkdir -p "${DEBUG_KIT}"
+          echo " Copying debug kit artifacts to ${DEBUG_KIT}"
+          for FILE in "${FILES_DEBUG_KIT[@]}"; do
+            set -x
+            if [[ -f "${OUT}/${FILE}" ]]; then
+              cp -p "${OUT}/${FILE}" "${DEBUG_KIT}"
+            else
+              echo "WARNING: ${FILE} not found in ${OUT}" >&2
+            fi
+            set +x
+          done
+
+          python3 "${ROOT_DIR}/${KERNEL_DIR}/scripts/clang-tools/gen_compile_commands.py" \
+          -d "${OUT}" -o "${DEBUG_KIT}/compile_commands.json" || true
+
+          _line
+        fi
+        # debug kit end
 
         if [[ "${TREE}" == "monolithic" ]]; then
           INSTALL_DTBS_PATH="${OUT_DIR}/gki-kernel/dtb_staging"
@@ -503,6 +572,7 @@ runs:
           OUT="${OUT_DIR}/msm-kernel"
           MAKE_GOALS="modules dtbs"
           MAKE_FLAGS+=( KBUILD_MIXED_TREE="${DIST_DIR}" )
+          DEBUG_KIT="${DIST_DIR}/debug/msm-kernel"
 
           if [[ -n "${PRE_DEFCONFIG_CMDS:-}" ]]; then
             echo -e "::debug:: Evaluating PRE_DEFCONFIG_CMDS inside $(pwd)"
@@ -703,6 +773,29 @@ runs:
         cp $(find ${INSTALL_DTBS_PATH} -type f \( -name "*.dtb" -o -name "*.dtbo" \)) ${DIST_DIR} || true
         set +x
         _line
+
+        # debug kit start
+        mkdir -p "${DEBUG_KIT}"
+        echo " Copying debug kit artifacts to ${DEBUG_KIT}"
+        for FILE in "${FILES_DEBUG_KIT[@]}"; do
+          set -x
+          if [[ -f "${OUT}/${FILE}" ]]; then
+            cp -p "${OUT}/${FILE}" "${DEBUG_KIT}"
+          else
+            echo "WARNING: ${FILE} not found in ${OUT}" >&2
+          fi
+          set +x
+        done
+
+        EXT_MOD_DIRS=("${OUT}")
+          [[ -d "${OUT_DIR}/vendor" ]] && EXT_MOD_DIRS+=("${OUT_DIR}/vendor")
+          [[ -d "${OUT_DIR}/oplus" ]] && EXT_MOD_DIRS+=("${OUT_DIR}/oplus")
+
+        python3 "${ROOT_DIR}/${KERNEL_DIR}/scripts/clang-tools/gen_compile_commands.py" \
+            -d "${OUT}" -o "${DEBUG_KIT}/compile_commands.json" "${EXT_MOD_DIRS[@]}" || true
+
+        _line
+        # debug kit end
 
         echo "duration=${SECONDS}" >> "${GITHUB_OUTPUT}"
 
@@ -1167,7 +1260,7 @@ runs:
         echo -e "::debug:: system_dlkm fc:"
         sudo mkdir -p /mnt/system_dlkm
         sudo mount -o loop,ro "${DIST_DIR}/system_dlkm.img" /mnt/system_dlkm
-        sudo ls -RZ "/mnt/system_dlkm" | tee "${ARTIFACTS_DIR_DEBUG}/system_dlkm.fc" || true
+        sudo ls -RZ "/mnt/system_dlkm" | tee "${DIST_DIR}/system_dlkm.fc" || true
 
         cp "${system_dlkm_modules_load}" "${DIST_DIR}/system_dlkm.modules.load"
         tar -czf "${DIST_DIR}/system_dlkm_archive.tar.gz" -C "${SYSTEM_DLKM_STAGING_DIR}" .
