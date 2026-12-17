@@ -376,7 +376,7 @@ runs:
           if [[ -f "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/${{ inputs.afdo }}" ]]; then
             ${KERNEL_DIR}/scripts/config --file "${OUT}/.config" --enable CONFIG_AUTOFDO_CLANG
             ( cd "${OUT}" && make "${MAKE_FLAGS[@]}" O="${OUT}" olddefconfig )
-            MAKE_FLAGS+=( "CLANG_AUTOFDO_PROFILE=${afdo_path}" )
+            AFDO_FLAG="CLANG_AUTOFDO_PROFILE=${afdo_path}"
           else
             echo "WARNING: AutoFDO profile not found in the supplied path!" >&2
             exit 1
@@ -464,6 +464,8 @@ runs:
         if [[ -n "${{ inputs.afdo }}" ]]; then
           use_afdo_profile
           _line
+        else
+          AFDO_FLAG=""
         fi
 
         if [[ -n "${POST_DEFCONFIG_CMDS:-}" ]]; then
@@ -475,7 +477,7 @@ runs:
 
         echo " Building Kernel"
         set -x
-        ( cd "${OUT}" && make "${MAKE_FLAGS[@]}" O="${OUT}" ${MAKE_GOALS} )
+        ( cd "${OUT}" && make "${MAKE_FLAGS[@]}" ${AFDO_FLAG:+"${AFDO_FLAG}"} O="${OUT}" ${MAKE_GOALS} )
         set +x
         _line
 
