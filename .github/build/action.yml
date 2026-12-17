@@ -497,6 +497,7 @@ runs:
           modules.builtin
           modules.builtin.modinfo
           arch/arm64/kernel/vmlinux.lds
+          .vmlinux.cmd
           .vmlinux.o.cmd
         )
         # debug kit common defs end
