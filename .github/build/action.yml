@@ -29,6 +29,11 @@ inputs:
     required: false
     type: string
     default: false
+  afdo:
+    description: 'use AutoFDO profile from the supplied path'
+    required: false
+    type: string
+    default: ''
 
 outputs:
   kernel_sha256:
@@ -363,6 +368,21 @@ runs:
           ( cd ${OUT} && make "${MAKE_FLAGS[@]}" O="${OUT}" olddefconfig ) 
         }
 
+        function use_afdo_profile() {
+          local afdo_path
+          afdo_path="$(realpath -m "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/${{ inputs.afdo }}")"
+          echo "Using AutoFDO profile from ${afdo_path}"
+
+          if [[ -f "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/${{ inputs.afdo }}" ]]; then
+            ${KERNEL_DIR}/scripts/config --file "${OUT}/.config" --enable CONFIG_AUTOFDO_CLANG
+            ( cd "${OUT}" && make "${MAKE_FLAGS[@]}" O="${OUT}" olddefconfig )
+            MAKE_FLAGS+=( "CLANG_AUTOFDO_PROFILE=${afdo_path}" )
+          else
+            echo "WARNING: AutoFDO profile not found in the supplied path!" >&2
+            exit 1
+          fi
+        }
+
         # mlgo support ; note: dont set mlgo if KCFLAGS is already set to honor
         #                      build config flags since a lot of customization
         #                      can be done here depending on the toolchain used
@@ -440,6 +460,11 @@ runs:
         set_lto
         set +x
         _line
+
+        if [[ -n "${{ inputs.afdo }}" ]]; then
+          use_afdo_profile
+          _line
+        fi
 
         if [[ -n "${POST_DEFCONFIG_CMDS:-}" ]]; then
             echo -e "::debug:: Evaluating POST_DEFCONFIG_CMDS inside $(pwd)"
