@@ -266,8 +266,14 @@ runs:
           "v2.2.0" | "v2.3.0" | "v2.4.0")
             patch -p1 --forward < "${susfs_dir}/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch" || true
             for file in $(find ./kernel -maxdepth 2 -name "*.rej" -exec basename {} .rej \;); do
-              echo "Patching file: ${file} with fix_${file}.patch"
-              patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/fix_${file}.patch"
+              if patch -p1 -s -N --dry-run -i "${_susfs_fix_patches}/${susfs_version}/fix_${file}.patch" >/dev/null 2>&1; then
+                echo "Patching file: ${file} with fix_${file}.patch"
+                patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/fix_${file}.patch"
+              else
+                echo "falling back to fix patches from kernel_kit!"
+                echo "Patching file: ${file} with fix_${file}.patch"
+                patch -p1 --forward < "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/susfs/${susfs_version}/fix_${file}.patch"
+              fi
             done
             echo "Patching Hook Mode!"
             patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/overwrite_hook_mode.patch"
