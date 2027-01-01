@@ -272,7 +272,7 @@ runs:
               else
                 echo "falling back to fix patches from kernel_kit!"
                 echo "Patching file: ${file} with fix_${file}.patch"
-                patch -p1 --forward < "${KERNEL_KIT}/device/${CODENAME}-${OS_SHORT}/susfs/${susfs_version}/fix_${file}.patch"
+                patch -p1 --forward < "${KERNEL_KIT}/kernel_patches/${CODENAME}-${OS_SHORT}/susfs/${susfs_version}/fix_${file}.patch"
               fi
             done
             echo "Patching Hook Mode!"
