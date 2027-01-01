@@ -263,7 +263,7 @@ runs:
                 patch -p1 --forward -i "${WILD_KERNEL_PATCHES}/next/susfs_fix_patches/${susfs_version}/multi_sepolicy_fix.patch"
             fi
             ;;
-          "v2.2.0" | "v2.3.0" | "v2.4.0")
+          "v2.2.0" | "v2.3.0")
             patch -p1 --forward < "${susfs_dir}/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch" || true
             for file in $(find ./kernel -maxdepth 2 -name "*.rej" -exec basename {} .rej \;); do
               if patch -p1 -s -N --dry-run -i "${_susfs_fix_patches}/${susfs_version}/fix_${file}.patch" >/dev/null 2>&1; then
@@ -275,6 +275,22 @@ runs:
                 patch -p1 --forward < "${KERNEL_KIT}/kernel_patches/${CODENAME}-${OS_SHORT}/susfs/${susfs_version}/fix_${file}.patch"
               fi
             done
+            echo "Patching Hook Mode!"
+            patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/overwrite_hook_mode.patch"
+            echo "Patching KSU_TOOLKIT Support for SusFS kernel!"
+            patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/ksu_toolkit.patch"
+            ;;
+          "v2.4.0")
+            if ! patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/0001-susfs-port-to-kernelsu-next-dev.patch"; then
+              echo "falling back to fix patches from kernel_kit!"
+              if patch -p1 --forward < "${KERNEL_KIT}/kernel_patches/${CODENAME}-${OS_SHORT}/susfs/${susfs_version}/0001-susfs-port-to-kernelsu-next-dev.patch"; then
+                echo "applied susfs patches from kernel kit!"
+              else
+                echo "::error::Current SUSFS patches does not apply to KSUN ${KSU_COMMIT_SHA}. Regenerate 0001-susfs-port-to-kernelsu-next-dev.patch for this commit!"
+                exit 1
+              fi
+            fi
+
             echo "Patching Hook Mode!"
             patch -p1 --forward < "${_susfs_fix_patches}/${susfs_version}/overwrite_hook_mode.patch"
             echo "Patching KSU_TOOLKIT Support for SusFS kernel!"
